@@ -1,5 +1,7 @@
 # logslice
 
+[![CI](https://github.com/lazy-ants/logslice/actions/workflows/ci.yml/badge.svg)](https://github.com/lazy-ants/logslice/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Filter log files by level, time window and substring. Zero dependencies, written in Rust.
 
 Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do not match
