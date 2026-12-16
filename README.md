@@ -28,4 +28,4 @@ docker build -t logslice .
 
 ## License
 
-MIT © Lazy Ants Agency
+MIT © Lazy Ants
