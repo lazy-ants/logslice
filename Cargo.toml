@@ -1,0 +1,13 @@
+[package]
+name = "logslice"
+version = "0.1.0"
+edition = "2021"
+description = "Filter log files by level, time window and substring"
+license = "MIT"
+authors = ["Lazy Ants Agency"]
+
+[dependencies]
+
+[profile.release]
+lto = true
+strip = true
