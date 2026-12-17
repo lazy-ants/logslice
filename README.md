@@ -10,8 +10,12 @@ Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do
 ```bash
 logslice --level warn app.log
 logslice --since 2026-12-01T10:00 --until 2026-12-01T11:00 --contains timeout app.log
-journalctl -o short-iso | logslice --level error
+journalctl -u myapp -o cat | logslice --level error
 ```
+
+With `journalctl`, `-o cat` prints the bare message, so this works when your service itself logs in
+the format above. The other journalctl output modes prefix host and unit names, which `logslice`
+does not parse.
 
 Timestamps are compared as strings, so `--since`/`--until` accept any prefix of an RFC3339 UTC
 timestamp. `--since` is inclusive, `--until` is exclusive.
