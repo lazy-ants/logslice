@@ -74,3 +74,23 @@ fn fatal_is_kept_and_trace_is_not_taken_for_a_stack_trace() {
     assert!(out.contains("refused"));
     assert!(!out.contains("noise"));
 }
+
+#[test]
+fn a_closed_output_pipe_is_not_an_error() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_logslice"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    // Fails once the child has exited, which is what this test is about.
+    let _ = child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(SAMPLE.repeat(1000).as_bytes());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+    assert_eq!(out.status.code(), Some(0));
+}

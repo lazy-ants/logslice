@@ -57,6 +57,8 @@ fn main() -> ExitCode {
     match result {
         Ok(0) => ExitCode::from(1),
         Ok(_) => ExitCode::SUCCESS,
+        // The reader has what it wanted, as in `logslice app.log | head`.
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::from(2)

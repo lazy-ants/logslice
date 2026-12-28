@@ -35,6 +35,8 @@ pub fn slice<R: BufRead, W: Write>(
         }
         line.clear();
     }
+    // A `BufWriter` that is dropped swallows the error of its last write.
+    output.flush()?;
     Ok(matched)
 }
 
@@ -67,5 +69,21 @@ mod tests {
             out,
             b"2026-12-01T10:00:00Z INFO\r\n2026-12-01T10:00:01Z INFO b\n"
         );
+    }
+
+    #[test]
+    fn reports_an_error_of_the_last_buffered_write() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("disk full"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let input: &[u8] = b"2026-12-01T10:00:00Z INFO a\n";
+        let out = io::BufWriter::new(Full);
+        assert!(slice(input, out, &Filter::default()).is_err());
     }
 }
