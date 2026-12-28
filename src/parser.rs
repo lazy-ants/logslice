@@ -26,8 +26,26 @@ pub fn parse_line(line: &str) -> Option<Entry<'_>> {
     })
 }
 
+/// Brings a UTC timestamp, or a prefix of one, to a form that sorts by time as a string: without
+/// the zone and the zeros that end a fraction. Otherwise `10:00:00.500Z` sorts before
+/// `10:00:00Z`, because `.` is less than `Z`.
+pub fn sort_key(timestamp: &str) -> &str {
+    let t = strip_utc(timestamp).unwrap_or(timestamp);
+    if t.contains('.') {
+        t.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        t
+    }
+}
+
+fn strip_utc(timestamp: &str) -> Option<&str> {
+    timestamp
+        .strip_suffix(['Z', 'z'])
+        .or_else(|| timestamp.strip_suffix("+00:00"))
+}
+
 /// Cheap structural check for `YYYY-MM-DDTHH:MM:SS...`; enough because
-/// filtering compares timestamps lexicographically.
+/// filtering compares timestamps lexicographically (see `sort_key`).
 fn looks_like_timestamp(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() >= 19
@@ -70,5 +88,19 @@ mod tests {
         let e = parse_line("2026-12-01T10:00:00Z  INFO started").unwrap();
         assert_eq!(e.level, Level::Info);
         assert_eq!(e.message, "started");
+    }
+
+    #[test]
+    fn sort_key_orders_fractions_by_time() {
+        assert!(sort_key("2026-12-01T10:00:00.500Z") > sort_key("2026-12-01T10:00:00Z"));
+        assert!(sort_key("2026-12-01T10:00:00.500Z") < sort_key("2026-12-01T10:00:01Z"));
+        for same in [
+            "2026-12-01T10:00:00",
+            "2026-12-01T10:00:00.000Z",
+            "2026-12-01T10:00:00+00:00",
+        ] {
+            assert_eq!(sort_key(same), sort_key("2026-12-01T10:00:00Z"));
+        }
+        assert_eq!(sort_key("2026-12-01T10:00"), "2026-12-01T10:00");
     }
 }

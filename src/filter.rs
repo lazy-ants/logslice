@@ -1,5 +1,5 @@
 use crate::level::Level;
-use crate::parser::Entry;
+use crate::parser::{sort_key, Entry};
 
 /// Criteria an entry must satisfy. All set criteria are ANDed.
 #[derive(Debug, Default, Clone)]
@@ -20,12 +20,12 @@ impl Filter {
             }
         }
         if let Some(since) = &self.since {
-            if e.timestamp < since.as_str() {
+            if sort_key(e.timestamp) < sort_key(since) {
                 return false;
             }
         }
         if let Some(until) = &self.until {
-            if e.timestamp >= until.as_str() {
+            if sort_key(e.timestamp) >= sort_key(until) {
                 return false;
             }
         }
@@ -84,5 +84,17 @@ mod tests {
         };
         assert!(f.matches(&entry("2026-12-01T10:00:00Z ERROR upstream timeout")));
         assert!(!f.matches(&entry("2026-12-01T10:00:00Z ERROR refused")));
+    }
+
+    #[test]
+    fn fractions_of_a_second_fall_on_the_right_side_of_the_window() {
+        let f = Filter {
+            since: Some("2026-12-01T10:00:00Z".into()),
+            until: Some("2026-12-01T11:00:00Z".into()),
+            ..Default::default()
+        };
+        assert!(f.matches(&entry("2026-12-01T10:00:00.500Z INFO x")));
+        assert!(f.matches(&entry("2026-12-01T10:59:59.999Z INFO x")));
+        assert!(!f.matches(&entry("2026-12-01T11:00:00.001Z INFO x")));
     }
 }
