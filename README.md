@@ -20,8 +20,9 @@ With `journalctl`, `-o cat` prints the bare message, so this works when your ser
 the format above. The other journalctl output modes prefix host and unit names, which `logslice`
 does not parse.
 
-Timestamps are compared as strings, so `--since`/`--until` accept any prefix of an RFC3339 UTC
-timestamp. `--since` is inclusive, `--until` is exclusive.
+`--since`/`--until` accept an RFC3339 UTC timestamp or any prefix of one, such as `2026-12-01`;
+anything else is a usage error. `--since` is inclusive, `--until` is exclusive. Log timestamps have
+to be in UTC too: other offsets are not converted.
 
 Exit codes: `0` matches found, `1` no matches, `2` usage or I/O error.
 

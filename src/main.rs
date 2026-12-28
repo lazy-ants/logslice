@@ -3,6 +3,7 @@ use std::io::{self, BufReader, BufWriter};
 use std::process::ExitCode;
 
 use logslice::filter::Filter;
+use logslice::parser::is_bound;
 use logslice::slice;
 
 const USAGE: &str =
@@ -18,8 +19,8 @@ fn parse_args(args: &[String]) -> Result<(Filter, Option<String>), String> {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} requires a value"));
         match arg.as_str() {
             "--level" => filter.min_level = Some(value("--level")?.parse()?),
-            "--since" => filter.since = Some(value("--since")?),
-            "--until" => filter.until = Some(value("--until")?),
+            "--since" => filter.since = Some(bound("--since", value("--since")?)?),
+            "--until" => filter.until = Some(bound("--until", value("--until")?)?),
             "--contains" => filter.contains = Some(value("--contains")?),
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
@@ -27,6 +28,16 @@ fn parse_args(args: &[String]) -> Result<(Filter, Option<String>), String> {
         }
     }
     Ok((filter, file))
+}
+
+fn bound(name: &str, value: String) -> Result<String, String> {
+    if is_bound(&value) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "{name}: expected a UTC timestamp or the start of one, like 2026-12-01T10:00, got \"{value}\""
+        ))
+    }
 }
 
 fn main() -> ExitCode {

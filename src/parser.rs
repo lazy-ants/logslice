@@ -38,6 +38,24 @@ pub fn sort_key(timestamp: &str) -> &str {
     }
 }
 
+/// Whether `s` can bound a time window: a prefix of `YYYY-MM-DDTHH:MM:SS.fff`, with an optional
+/// UTC zone once it has minutes.
+pub fn is_bound(s: &str) -> bool {
+    const SHAPE: &[u8] = b"0000-00-00T00:00:00.";
+    let (body, min_len) = match strip_utc(s) {
+        Some(body) => (body, "YYYY-MM-DDTHH:MM".len()),
+        None => (s, 1),
+    };
+    body.len() >= min_len
+        && body
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| match SHAPE.get(i).unwrap_or(&b'0') {
+                b'0' => b.is_ascii_digit(),
+                separator => b == *separator,
+            })
+}
+
 fn strip_utc(timestamp: &str) -> Option<&str> {
     timestamp
         .strip_suffix(['Z', 'z'])
@@ -102,5 +120,31 @@ mod tests {
             assert_eq!(sort_key(same), sort_key("2026-12-01T10:00:00Z"));
         }
         assert_eq!(sort_key("2026-12-01T10:00"), "2026-12-01T10:00");
+    }
+
+    #[test]
+    fn bounds_are_prefixes_of_a_utc_timestamp() {
+        for ok in [
+            "2026",
+            "2026-12-01",
+            "2026-12-01T10:00",
+            "2026-12-01T10:00Z",
+            "2026-12-01T10:00:00.25Z",
+            "2026-12-01T10:00:00+00:00",
+        ] {
+            assert!(is_bound(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "Z",
+            "yesterday",
+            "10:00",
+            "2026-12-01 10:00",
+            "2026-12-01Z",
+            "2026-12-01T10:00:00+02:00",
+            "2026-12-01T10:00:00.5x",
+        ] {
+            assert!(!is_bound(bad), "{bad}");
+        }
     }
 }
