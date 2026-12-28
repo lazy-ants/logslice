@@ -58,6 +58,19 @@ fn time_window_and_contains() {
 #[test]
 fn exit_one_when_nothing_matches_and_two_on_bad_args() {
     assert_eq!(run(&["--contains", "nope"], SAMPLE).1, 1);
-    assert_eq!(run(&["--level", "trace"], SAMPLE).1, 2);
+    assert_eq!(run(&["--level", "verbose"], SAMPLE).1, 2);
     assert_eq!(run(&["--bogus"], SAMPLE).1, 2);
+}
+
+#[test]
+fn fatal_is_kept_and_trace_is_not_taken_for_a_stack_trace() {
+    let input = "\
+2026-12-01T10:00:00Z FATAL out of memory
+2026-12-01T10:00:01Z ERROR refused
+2026-12-01T10:00:02Z TRACE noise
+";
+    let (out, _) = run(&["--level", "error"], input);
+    assert!(out.contains("out of memory"));
+    assert!(out.contains("refused"));
+    assert!(!out.contains("noise"));
 }
