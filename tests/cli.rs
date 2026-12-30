@@ -204,3 +204,18 @@ fn an_entry_without_a_level_does_not_continue_the_one_before() {
     let (out, _) = run(&["--contains", "listening"], input);
     assert_eq!(out.lines().count(), 2, "it can be found by its text");
 }
+
+#[test]
+fn offsets_are_taken_into_account() {
+    let input = "\
+2026-12-01T12:30:00+02:00 INFO inside
+2026-12-01T10:30:00+02:00 INFO outside
+";
+    for (since, until) in [
+        ("2026-12-01T10:00", "2026-12-01T11:00"),
+        ("2026-12-01T12:00+02:00", "2026-12-01T05:00-06:00"),
+    ] {
+        let (out, _) = run(&["--since", since, "--until", until], input);
+        assert_eq!(out, "2026-12-01T12:30:00+02:00 INFO inside\n", "{since}");
+    }
+}

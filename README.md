@@ -4,7 +4,7 @@
 
 Filter log files by level, time window and substring. Zero dependencies, written in Rust.
 
-Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do not
+Expected line format: `<RFC3339 timestamp> <LEVEL> <message>`. Lines that do not
 start with a timestamp (for example stack traces) are kept together with the entry they follow. A line
 with a timestamp but no known level is an entry of its own, which `--level` leaves out.
 
@@ -28,9 +28,10 @@ stdin, which is also read when no file is given. A file that cannot be read is r
 others are still filtered, but the exit code is then `2`. Put
 `--` before a file name that starts with a dash.
 
-`--since`/`--until` accept an RFC3339 UTC timestamp or any prefix of one, such as `2026-12-01`;
-anything else is a usage error. `--since` is inclusive, `--until` is exclusive. Log timestamps have
-to be in UTC too: other offsets are not converted.
+`--since`/`--until` accept an RFC3339 timestamp or any prefix of one, such as `2026-12-01`; anything
+else is a usage error. `--since` is inclusive, `--until` is exclusive. Both are in UTC unless they end
+in an offset, as in `2026-12-01T10:00+02:00`. Offsets in the log are converted for the comparison and
+printed as they were.
 
 Exit codes: `0` matches found, `1` no matches, `2` usage or I/O error.
 

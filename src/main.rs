@@ -49,7 +49,7 @@ fn bound(name: &str, value: String) -> Result<String, String> {
         Ok(value)
     } else {
         Err(format!(
-            "{name}: expected a UTC timestamp or the start of one, like 2026-12-01T10:00, got \"{value}\""
+            "{name}: expected a timestamp or the start of one, like 2026-12-01T10:00, got \"{value}\""
         ))
     }
 }

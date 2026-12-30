@@ -5,7 +5,7 @@ use crate::parser::{sort_key, Entry};
 #[derive(Debug, Default, Clone)]
 pub struct Filter {
     pub min_level: Option<Level>,
-    /// Inclusive lower bound (RFC3339 UTC prefix, e.g. `2026-12-01T10:00`).
+    /// Inclusive lower bound (RFC3339 prefix, UTC unless it has an offset, e.g. `2026-12-01T10:00`).
     pub since: Option<String>,
     /// Exclusive upper bound.
     pub until: Option<String>,

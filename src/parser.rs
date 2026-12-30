@@ -1,6 +1,8 @@
+use std::borrow::Cow;
+
 use crate::level::Level;
 
-/// A parsed log line: `<RFC3339-UTC timestamp> <LEVEL> <message>`.
+/// A parsed log line: `<RFC3339 timestamp> <LEVEL> <message>`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Entry<'a> {
     pub timestamp: &'a str,
@@ -37,11 +39,21 @@ fn parse_level(word: &str) -> Option<Level> {
         .ok()
 }
 
-/// Brings a UTC timestamp, or a prefix of one, to a form that sorts by time as a string: without
-/// the zone and the zeros that end a fraction. Otherwise `10:00:00.500Z` sorts before
+/// Brings a timestamp, or a prefix of one, to a form that sorts by time as a string: in UTC,
+/// without the zone and the zeros that end a fraction. Otherwise `10:00:00.500Z` sorts before
 /// `10:00:00Z`, because `.` is less than `Z`.
-pub fn sort_key(timestamp: &str) -> &str {
-    let t = strip_utc(timestamp).unwrap_or(timestamp);
+pub fn sort_key(timestamp: &str) -> Cow<'_, str> {
+    match split_zone(timestamp) {
+        Some((local, offset)) if offset != 0 => match to_utc(local, offset) {
+            Some(utc) => Cow::Owned(trim_fraction(&utc).to_string()),
+            None => Cow::Borrowed(trim_fraction(local)),
+        },
+        Some((utc, _)) => Cow::Borrowed(trim_fraction(utc)),
+        None => Cow::Borrowed(trim_fraction(timestamp)),
+    }
+}
+
+fn trim_fraction(t: &str) -> &str {
     if t.contains('.') {
         t.trim_end_matches('0').trim_end_matches('.')
     } else {
@@ -50,11 +62,11 @@ pub fn sort_key(timestamp: &str) -> &str {
 }
 
 /// Whether `s` can bound a time window: a prefix of `YYYY-MM-DDTHH:MM:SS.fff`, with an optional
-/// UTC zone once it has minutes.
+/// zone once it has minutes.
 pub fn is_bound(s: &str) -> bool {
     const SHAPE: &[u8] = b"0000-00-00T00:00:00.";
-    let (body, min_len) = match strip_utc(s) {
-        Some(body) => (body, "YYYY-MM-DDTHH:MM".len()),
+    let (body, min_len) = match split_zone(s) {
+        Some((body, _)) => (body, MINUTES),
         None => (s, 1),
     };
     body.len() >= min_len
@@ -67,10 +79,69 @@ pub fn is_bound(s: &str) -> bool {
             })
 }
 
-fn strip_utc(timestamp: &str) -> Option<&str> {
-    timestamp
-        .strip_suffix(['Z', 'z'])
-        .or_else(|| timestamp.strip_suffix("+00:00"))
+/// Length of `YYYY-MM-DDTHH:MM`.
+const MINUTES: usize = 16;
+
+/// Splits off `Z` or `+HH:MM` and returns the offset from UTC in minutes.
+fn split_zone(timestamp: &str) -> Option<(&str, i64)> {
+    if let Some(utc) = timestamp.strip_suffix(['Z', 'z']) {
+        return Some((utc, 0));
+    }
+    let (local, zone) = timestamp.split_at_checked(timestamp.len().checked_sub(6)?)?;
+    let (sign, zone) = match zone.split_at_checked(1)? {
+        ("+", zone) => (1, zone),
+        ("-", zone) => (-1, zone),
+        _ => return None,
+    };
+    let (hours, minutes) = zone.split_once(':')?;
+    let (hours, minutes) = (number(hours, 23)?, number(minutes, 59)?);
+    Some((local, sign * (hours * 60 + minutes)))
+}
+
+/// Two digits, at most `max`.
+fn number(s: &str, max: i64) -> Option<i64> {
+    let digits = s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit());
+    s.parse().ok().filter(|n| digits && *n <= max)
+}
+
+/// Shifts `YYYY-MM-DDTHH:MM...` by the offset and leaves the seconds as they are.
+fn to_utc(local: &str, offset: i64) -> Option<String> {
+    let (minutes, seconds) = local.split_at_checked(MINUTES)?;
+    let (date, time) = minutes.split_once('T')?;
+    let (year, month_day) = date.split_once('-')?;
+    let (month, day) = month_day.split_once('-')?;
+    let (hour, minute) = time.split_once(':')?;
+    let days = days_from_civil(year.parse().ok()?, number(month, 12)?, number(day, 31)?);
+    let total = (days * 24 + number(hour, 23)?) * 60 + number(minute, 59)? - offset;
+    let (year, month, day) = civil_from_days(total.div_euclid(24 * 60));
+    let time = total.rem_euclid(24 * 60);
+    (0..=9999).contains(&year).then(|| {
+        format!(
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}{seconds}",
+            time / 60,
+            time % 60
+        )
+    })
+}
+
+/// Days from 0000-03-01 in the Gregorian calendar. Years start in March here, which puts the
+/// leap day at the end.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    year * 365 + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400) + day_of_year
+}
+
+/// The inverse of `days_from_civil`.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let era = days.div_euclid(146_097);
+    let day = days.rem_euclid(146_097);
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day_of_year = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    (era * 400 + year + i64::from(month <= 2), month, day)
 }
 
 /// Cheap structural check for `YYYY-MM-DDTHH:MM:SS...`; enough because
@@ -154,7 +225,36 @@ mod tests {
     }
 
     #[test]
-    fn bounds_are_prefixes_of_a_utc_timestamp() {
+    fn sort_key_converts_offsets_to_utc() {
+        for (local, utc) in [
+            ("2026-12-01T12:30:00+02:00", "2026-12-01T10:30:00"),
+            ("2026-12-01T12:30:00.250-05:30", "2026-12-01T18:00:00.25"),
+            ("2027-01-01T00:30:00+01:00", "2026-12-31T23:30:00"),
+            ("2028-02-28T23:00:00-02:00", "2028-02-29T01:00:00"),
+            ("2100-03-01T00:00:00+00:01", "2100-02-28T23:59:00"),
+            ("2026-12-01T12:30+02:00", "2026-12-01T10:30"),
+        ] {
+            assert_eq!(sort_key(local), utc, "{local}");
+        }
+        // Not a date, so there is nothing to convert.
+        assert_eq!(sort_key("2026-99-01T10:00:00+02:00"), "2026-99-01T10:00:00");
+    }
+
+    #[test]
+    fn every_day_of_800_years_survives_the_conversion() {
+        let first = days_from_civil(1600, 1, 1);
+        let mut previous = (1599, 12, 31);
+        for days in first..first + 2 * 146_097 {
+            let date = civil_from_days(days);
+            assert_eq!(days_from_civil(date.0, date.1, date.2), days);
+            assert!(date > previous, "{date:?} after {previous:?}");
+            previous = date;
+        }
+        assert_eq!(previous, (2399, 12, 31));
+    }
+
+    #[test]
+    fn bounds_are_prefixes_of_a_timestamp() {
         for ok in [
             "2026",
             "2026-12-01",
@@ -162,6 +262,7 @@ mod tests {
             "2026-12-01T10:00Z",
             "2026-12-01T10:00:00.25Z",
             "2026-12-01T10:00:00+00:00",
+            "2026-12-01T10:00-05:30",
         ] {
             assert!(is_bound(ok), "{ok}");
         }
@@ -172,7 +273,10 @@ mod tests {
             "10:00",
             "2026-12-01 10:00",
             "2026-12-01Z",
-            "2026-12-01T10:00:00+02:00",
+            "2026-12-01T10:00:00+24:00",
+            "2026-12-01T10:00:00+2:00",
+            "2026-12-01+02:00",
+            "é+02:00",
             "2026-12-01T10:00:00.5x",
         ] {
             assert!(!is_bound(bad), "{bad}");
