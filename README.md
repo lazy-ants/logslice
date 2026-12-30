@@ -23,7 +23,8 @@ does not parse.
 
 Several files are read in the order given; their entries are not merged by time. `-` stands for
 stdin, which is also read when no file is given. A file that cannot be read is reported and the
-others are still filtered, but the exit code is then `2`.
+others are still filtered, but the exit code is then `2`. Put
+`--` before a file name that starts with a dash.
 
 `--since`/`--until` accept an RFC3339 UTC timestamp or any prefix of one, such as `2026-12-01`;
 anything else is a usage error. `--since` is inclusive, `--until` is exclusive. Log timestamps have

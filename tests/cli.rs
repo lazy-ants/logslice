@@ -147,3 +147,45 @@ fn an_unreadable_file_does_not_hide_the_others() {
     assert_eq!(out, "2026-12-01T10:00:00Z ERROR a\n");
     assert_eq!(code, 2);
 }
+
+#[test]
+fn help_goes_to_stdout_and_succeeds() {
+    for flag in ["-h", "--help"] {
+        let (out, code) = run(&[flag], "");
+        assert!(out.starts_with("usage: logslice"), "{flag}");
+        assert_eq!(code, 0, "{flag}");
+    }
+}
+
+#[test]
+fn a_dash_starts_an_option_unless_it_follows_two_dashes() {
+    let stderr = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_logslice"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(stderr(&["-l", "error"]).starts_with("error: unknown option -l"));
+    assert!(stderr(&["--", "-no-such-file"]).starts_with("error: -no-such-file: "));
+}
+
+#[cfg(unix)]
+#[test]
+fn arguments_that_are_not_utf8_do_not_panic() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let latin1 = OsStr::from_bytes(b"caf\xe9.log");
+    for args in [&[latin1][..], &[OsStr::new("--contains"), latin1]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_logslice"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stderr.starts_with(b"error: "), "{args:?}");
+    }
+}

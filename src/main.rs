@@ -1,5 +1,6 @@
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, BufReader, BufWriter};
+use std::io::{self, BufReader, BufWriter, Write};
 use std::process::ExitCode;
 
 use logslice::filter::Filter;
@@ -9,25 +10,38 @@ use logslice::slice;
 const USAGE: &str =
     "usage: logslice [--level LEVEL] [--since TS] [--until TS] [--contains TEXT] [FILE]...
 
-Reads the files in the order given, and stdin for \"-\" or when there is no FILE. Exit code: 0 matches found, 1 no matches, 2 usage error.";
+Reads the files in the order given, and stdin for \"-\" or when there is no FILE.
+Exit code: 0 matches found, 1 no matches, 2 usage or I/O error.";
 
-fn parse_args(args: &[String]) -> Result<(Filter, Vec<String>), String> {
+enum Command {
+    Help,
+    Slice(Filter, Vec<OsString>),
+}
+
+fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let mut filter = Filter::default();
     let mut files = Vec::new();
-    let mut it = args.iter();
+    let mut it = args;
     while let Some(arg) = it.next() {
-        let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} requires a value"));
-        match arg.as_str() {
-            "--level" => filter.min_level = Some(value("--level")?.parse()?),
-            "--since" => filter.since = Some(bound("--since", value("--since")?)?),
-            "--until" => filter.until = Some(bound("--until", value("--until")?)?),
-            "--contains" => filter.contains = Some(value("--contains")?),
-            "-h" | "--help" => return Err(String::new()),
-            s if s.starts_with("--") => return Err(format!("unknown option {s}")),
-            s => files.push(s.to_string()),
+        let mut value = |name: &str| {
+            it.next()
+                .ok_or(format!("{name} requires a value"))?
+                .into_string()
+                .map_err(|v| format!("{name}: {} is not valid UTF-8", v.display()))
+        };
+        match arg.to_str() {
+            Some("--level") => filter.min_level = Some(value("--level")?.parse()?),
+            Some("--since") => filter.since = Some(bound("--since", value("--since")?)?),
+            Some("--until") => filter.until = Some(bound("--until", value("--until")?)?),
+            Some("--contains") => filter.contains = Some(value("--contains")?),
+            Some("-h" | "--help") => return Ok(Command::Help),
+            Some("--") => files.extend(it.by_ref()),
+            Some(s) if s.starts_with('-') && s != "-" => return Err(format!("unknown option {s}")),
+            // A file name does not have to be valid UTF-8.
+            _ => files.push(arg),
         }
     }
-    Ok((filter, files))
+    Ok(Command::Slice(filter, files))
 }
 
 fn bound(name: &str, value: String) -> Result<String, String> {
@@ -41,13 +55,15 @@ fn bound(name: &str, value: String) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let (filter, mut files) = match parse_args(&args) {
-        Ok(v) => v,
+    let (filter, mut files) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Command::Slice(filter, files)) => (filter, files),
+        Ok(Command::Help) => {
+            // Not `println!`, which panics when the reader has gone.
+            let _ = writeln!(io::stdout(), "{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Err(msg) => {
-            if !msg.is_empty() {
-                eprintln!("error: {msg}");
-            }
+            eprintln!("error: {msg}");
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
@@ -68,7 +84,7 @@ fn main() -> ExitCode {
                 Ok(f) => slice(BufReader::new(f), &mut stdout, &filter),
                 Err(e) => {
                     // The other files are still worth reading; the exit code tells.
-                    eprintln!("error: {path}: {e}");
+                    eprintln!("error: {}: {e}", path.display());
                     unreadable = true;
                     continue;
                 }
@@ -95,7 +111,7 @@ fn main() -> ExitCode {
 }
 
 /// Opens a file for reading. Unix opens a directory too and only fails to read it.
-fn open(path: &str) -> io::Result<File> {
+fn open(path: &OsStr) -> io::Result<File> {
     let file = File::open(path)?;
     if file.metadata()?.is_dir() {
         return Err(io::Error::other("is a directory"));
