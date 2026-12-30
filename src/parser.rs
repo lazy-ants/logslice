@@ -4,32 +4,37 @@ use crate::level::Level;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Entry<'a> {
     pub timestamp: &'a str,
-    pub level: Level,
+    /// `None` when no known level follows the timestamp; `message` is then all of the rest.
+    pub level: Option<Level>,
     pub message: &'a str,
 }
 
-/// Parses a single line. Returns `None` for lines that do not match the format
+/// Parses a single line. Returns `None` for lines that do not start with a timestamp
 /// (stack traces, blank lines, ...).
 pub fn parse_line(line: &str) -> Option<Entry<'_>> {
-    let (timestamp, rest) = line.split_once(' ')?;
-    // Loggers that right-align the level write `...Z  INFO message`.
-    let rest = rest.trim_start_matches(' ');
-    let (level, message) = rest.split_once(' ').unwrap_or((rest, ""));
-    // Also `[INFO] message` and `INFO: message`.
-    let level = level.trim_end_matches(':');
-    let level = level
-        .strip_prefix('[')
-        .and_then(|l| l.strip_suffix(']'))
-        .unwrap_or(level);
-    let level = level.parse().ok()?;
+    let (timestamp, rest) = line.split_once(' ').unwrap_or((line, ""));
     if !looks_like_timestamp(timestamp) {
         return None;
     }
+    // Loggers that right-align the level write `...Z  INFO message`.
+    let rest = rest.trim_start_matches(' ');
+    let (word, after) = rest.split_once(' ').unwrap_or((rest, ""));
+    let level = parse_level(word);
     Some(Entry {
         timestamp,
         level,
-        message,
+        message: if level.is_some() { after } else { rest },
     })
+}
+
+/// `INFO`, `[INFO]` or `INFO:`.
+fn parse_level(word: &str) -> Option<Level> {
+    let word = word.trim_end_matches(':');
+    word.strip_prefix('[')
+        .and_then(|w| w.strip_suffix(']'))
+        .unwrap_or(word)
+        .parse()
+        .ok()
 }
 
 /// Brings a UTC timestamp, or a prefix of one, to a form that sorts by time as a string: without
@@ -89,7 +94,7 @@ mod tests {
     fn parses_valid_line() {
         let e = parse_line("2026-12-01T10:00:00Z ERROR db connection lost").unwrap();
         assert_eq!(e.timestamp, "2026-12-01T10:00:00Z");
-        assert_eq!(e.level, Level::Error);
+        assert_eq!(e.level, Some(Level::Error));
         assert_eq!(e.message, "db connection lost");
     }
 
@@ -104,13 +109,24 @@ mod tests {
         assert!(parse_line("").is_none());
         assert!(parse_line("    at com.example.Foo.bar(Foo.java:42)").is_none());
         assert!(parse_line("2026-12-01 10:00:00 INFO wrong separator").is_none());
-        assert!(parse_line("2026-12-01T10:00:00Z NOPE message").is_none());
+    }
+
+    #[test]
+    fn a_line_with_a_timestamp_is_an_entry_even_without_a_level() {
+        for (line, message) in [
+            ("2026-12-01T10:00:00Z NOPE message", "NOPE message"),
+            ("2026-12-01T10:00:00Z started", "started"),
+            ("2026-12-01T10:00:00Z", ""),
+        ] {
+            let e = parse_line(line).unwrap();
+            assert_eq!((e.level, e.message), (None, message), "{line}");
+        }
     }
 
     #[test]
     fn accepts_a_right_aligned_level() {
         let e = parse_line("2026-12-01T10:00:00Z  INFO started").unwrap();
-        assert_eq!(e.level, Level::Info);
+        assert_eq!(e.level, Some(Level::Info));
         assert_eq!(e.message, "started");
     }
 
@@ -119,7 +135,7 @@ mod tests {
         for level in ["[WARN]", "WARN:", "[WARN]:"] {
             let line = format!("2026-12-01T10:00:00Z {level} slow");
             let e = parse_line(&line).unwrap();
-            assert_eq!((e.level, e.message), (Level::Warn, "slow"), "{level}");
+            assert_eq!((e.level, e.message), (Some(Level::Warn), "slow"), "{level}");
         }
     }
 

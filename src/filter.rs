@@ -15,7 +15,8 @@ pub struct Filter {
 impl Filter {
     pub fn matches(&self, e: &Entry<'_>) -> bool {
         if let Some(min) = self.min_level {
-            if e.level < min {
+            // `None`, an unknown level, is less than any other.
+            if e.level < Some(min) {
                 return false;
             }
         }

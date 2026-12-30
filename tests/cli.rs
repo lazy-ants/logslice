@@ -189,3 +189,18 @@ fn arguments_that_are_not_utf8_do_not_panic() {
         assert!(out.stderr.starts_with(b"error: "), "{args:?}");
     }
 }
+
+#[test]
+fn an_entry_without_a_level_does_not_continue_the_one_before() {
+    let input = "\
+2026-12-01T10:00:00Z ERROR refused
+    at proxy.rs:42
+2026-12-01T10:00:01Z listening on :8080
+    port 8080
+";
+    let (out, _) = run(&["--level", "error"], input);
+    assert!(out.contains("proxy.rs"));
+    assert!(!out.contains("8080"));
+    let (out, _) = run(&["--contains", "listening"], input);
+    assert_eq!(out.lines().count(), 2, "it can be found by its text");
+}

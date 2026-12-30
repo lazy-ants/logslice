@@ -4,8 +4,9 @@
 
 Filter log files by level, time window and substring. Zero dependencies, written in Rust.
 
-Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do not match
-(for example stack traces) are kept together with the entry they follow.
+Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do not
+start with a timestamp (for example stack traces) are kept together with the entry they follow. A line
+with a timestamp but no known level is an entry of its own, which `--level` leaves out.
 
 Levels, from least to most severe: `TRACE`, `DEBUG`, `INFO`, `NOTICE`, `WARN` (`WARNING`),
 `ERROR` (`ERR`), `FATAL` (`CRITICAL`, `CRIT`, `ALERT`, `PANIC`, `EMERG`, `EMERGENCY`), in any case.
