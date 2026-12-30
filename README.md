@@ -12,6 +12,7 @@ Levels, from least to most severe: `TRACE`, `DEBUG`, `INFO`, `WARN` (`WARNING`),
 
 ```bash
 logslice --level warn app.log
+logslice --level error app.log.1 app.log
 logslice --since 2026-12-01T10:00 --until 2026-12-01T11:00 --contains timeout app.log
 journalctl -u myapp -o cat | logslice --level error
 ```
@@ -19,6 +20,10 @@ journalctl -u myapp -o cat | logslice --level error
 With `journalctl`, `-o cat` prints the bare message, so this works when your service itself logs in
 the format above. The other journalctl output modes prefix host and unit names, which `logslice`
 does not parse.
+
+Several files are read in the order given; their entries are not merged by time. `-` stands for
+stdin, which is also read when no file is given. A file that cannot be read is reported and the
+others are still filtered, but the exit code is then `2`.
 
 `--since`/`--until` accept an RFC3339 UTC timestamp or any prefix of one, such as `2026-12-01`;
 anything else is a usage error. `--since` is inclusive, `--until` is exclusive. Log timestamps have

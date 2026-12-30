@@ -96,3 +96,54 @@ fn a_closed_output_pipe_is_not_an_error() {
     assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
     assert_eq!(out.status.code(), Some(0));
 }
+
+/// Writes `content` to a file of this test run and returns its path.
+fn log_file(name: &str, content: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::write(&path, content).unwrap();
+    path.into_os_string().into_string().unwrap()
+}
+
+#[test]
+fn reads_every_file_in_the_order_given() {
+    let old = log_file(
+        "order-old.log",
+        "2026-12-01T10:00:00Z ERROR first\n    at old.rs:1",
+    );
+    let new = log_file(
+        "order-new.log",
+        "    at cut.rs:1\n2026-12-01T10:00:01Z ERROR second\n",
+    );
+    let (out, code) = run(&["--level", "error", &old, "-", &new], SAMPLE);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "\
+2026-12-01T10:00:00Z ERROR first
+    at old.rs:1
+2026-12-01T10:05:00Z ERROR upstream timeout
+    at proxy.rs:42
+    at main.rs:7
+2026-12-01T10:00:01Z ERROR second
+",
+        "a line that continues nothing in its own file is left out"
+    );
+}
+
+#[test]
+fn a_match_in_any_file_counts() {
+    let hit = log_file("any-hit.log", "2026-12-01T10:00:00Z ERROR a\n");
+    let miss = log_file("any-miss.log", "2026-12-01T10:00:00Z INFO b\n");
+    assert_eq!(run(&["--level", "error", &hit, &miss], "").1, 0);
+    assert_eq!(run(&["--level", "error", &miss, &miss], "").1, 1);
+}
+
+#[test]
+fn an_unreadable_file_does_not_hide_the_others() {
+    let good = log_file("good.log", "2026-12-01T10:00:00Z ERROR a\n");
+    let directory = env!("CARGO_TARGET_TMPDIR");
+    let missing = format!("{directory}/missing.log");
+    let (out, code) = run(&[&missing, directory, &good], "");
+    assert_eq!(out, "2026-12-01T10:00:00Z ERROR a\n");
+    assert_eq!(code, 2);
+}
