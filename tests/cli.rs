@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::process::{Command, Stdio};
 
 const SAMPLE: &str = "\
@@ -17,12 +17,10 @@ fn run(args: &[&str], input: &str) -> (String, i32) {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    // The program may exit before it reads stdin, for example when an argument is wrong.
+    if let Err(e) = child.stdin.take().unwrap().write_all(input.as_bytes()) {
+        assert_eq!(e.kind(), ErrorKind::BrokenPipe);
+    }
     let out = child.wait_with_output().unwrap();
     (
         String::from_utf8(out.stdout).unwrap(),
@@ -59,7 +57,8 @@ fn time_window_and_contains() {
 fn exit_one_when_nothing_matches_and_two_on_bad_args() {
     assert_eq!(run(&["--contains", "nope"], SAMPLE).1, 1);
     assert_eq!(run(&["--level", "verbose"], SAMPLE).1, 2);
-    assert_eq!(run(&["--bogus"], SAMPLE).1, 2);
+    // More than a pipe holds, so the program is sure to exit before all of it is written.
+    assert_eq!(run(&["--bogus"], &SAMPLE.repeat(1000)).1, 2);
     assert_eq!(run(&["--since", "yesterday"], SAMPLE).1, 2);
     assert_eq!(run(&["--until", "2026-12-01 11:00"], SAMPLE).1, 2);
 }
