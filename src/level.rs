@@ -7,6 +7,7 @@ pub enum Level {
     Trace,
     Debug,
     Info,
+    Notice,
     Warn,
     Error,
     Fatal,
@@ -20,9 +21,12 @@ impl FromStr for Level {
             "trace" => Ok(Level::Trace),
             "debug" => Ok(Level::Debug),
             "info" => Ok(Level::Info),
+            "notice" => Ok(Level::Notice),
             "warn" | "warning" => Ok(Level::Warn),
             "error" | "err" => Ok(Level::Error),
-            "fatal" | "critical" | "crit" => Ok(Level::Fatal),
+            "fatal" | "critical" | "crit" | "alert" | "panic" | "emerg" | "emergency" => {
+                Ok(Level::Fatal)
+            }
             other => Err(format!("unknown level: {other}")),
         }
     }
@@ -34,6 +38,7 @@ impl fmt::Display for Level {
             Level::Trace => "TRACE",
             Level::Debug => "DEBUG",
             Level::Info => "INFO",
+            Level::Notice => "NOTICE",
             Level::Warn => "WARN",
             Level::Error => "ERROR",
             Level::Fatal => "FATAL",
@@ -52,6 +57,10 @@ mod tests {
         assert_eq!("Warning".parse::<Level>(), Ok(Level::Warn));
         assert_eq!("err".parse::<Level>(), Ok(Level::Error));
         assert_eq!("CRITICAL".parse::<Level>(), Ok(Level::Fatal));
+        assert_eq!("notice".parse::<Level>(), Ok(Level::Notice));
+        for above_critical in ["ALERT", "PANIC", "EMERG", "EMERGENCY"] {
+            assert_eq!(above_critical.parse::<Level>(), Ok(Level::Fatal));
+        }
     }
 
     #[test]
@@ -63,6 +72,8 @@ mod tests {
     fn orders_by_severity() {
         assert!(Level::Trace < Level::Debug);
         assert!(Level::Debug < Level::Info);
+        assert!(Level::Info < Level::Notice);
+        assert!(Level::Notice < Level::Warn);
         assert!(Level::Warn < Level::Error);
         assert!(Level::Error < Level::Fatal);
     }

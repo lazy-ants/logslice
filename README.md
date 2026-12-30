@@ -7,8 +7,9 @@ Filter log files by level, time window and substring. Zero dependencies, written
 Expected line format: `<RFC3339 UTC timestamp> <LEVEL> <message>`. Lines that do not match
 (for example stack traces) are kept together with the entry they follow.
 
-Levels, from least to most severe: `TRACE`, `DEBUG`, `INFO`, `WARN` (`WARNING`), `ERROR` (`ERR`),
-`FATAL` (`CRITICAL`, `CRIT`), in any case.
+Levels, from least to most severe: `TRACE`, `DEBUG`, `INFO`, `NOTICE`, `WARN` (`WARNING`),
+`ERROR` (`ERR`), `FATAL` (`CRITICAL`, `CRIT`, `ALERT`, `PANIC`, `EMERG`, `EMERGENCY`), in any case.
+The level can also be written as `[INFO]` or `INFO:`.
 
 ```bash
 logslice --level warn app.log

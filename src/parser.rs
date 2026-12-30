@@ -15,6 +15,12 @@ pub fn parse_line(line: &str) -> Option<Entry<'_>> {
     // Loggers that right-align the level write `...Z  INFO message`.
     let rest = rest.trim_start_matches(' ');
     let (level, message) = rest.split_once(' ').unwrap_or((rest, ""));
+    // Also `[INFO] message` and `INFO: message`.
+    let level = level.trim_end_matches(':');
+    let level = level
+        .strip_prefix('[')
+        .and_then(|l| l.strip_suffix(']'))
+        .unwrap_or(level);
     let level = level.parse().ok()?;
     if !looks_like_timestamp(timestamp) {
         return None;
@@ -106,6 +112,15 @@ mod tests {
         let e = parse_line("2026-12-01T10:00:00Z  INFO started").unwrap();
         assert_eq!(e.level, Level::Info);
         assert_eq!(e.message, "started");
+    }
+
+    #[test]
+    fn accepts_a_level_in_brackets_or_with_a_colon() {
+        for level in ["[WARN]", "WARN:", "[WARN]:"] {
+            let line = format!("2026-12-01T10:00:00Z {level} slow");
+            let e = parse_line(&line).unwrap();
+            assert_eq!((e.level, e.message), (Level::Warn, "slow"), "{level}");
+        }
     }
 
     #[test]
