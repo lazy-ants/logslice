@@ -219,3 +219,10 @@ fn offsets_are_taken_into_account() {
         assert_eq!(out, "2026-12-01T12:30:00+02:00 INFO inside\n", "{since}");
     }
 }
+
+#[test]
+fn version_is_the_one_of_the_package() {
+    let expected = format!("logslice {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(run(&["--version"], ""), (expected.clone(), 0));
+    assert_eq!(run(&["-V"], ""), (expected, 0));
+}

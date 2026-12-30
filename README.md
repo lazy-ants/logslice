@@ -35,6 +35,15 @@ printed as they were.
 
 Exit codes: `0` matches found, `1` no matches, `2` usage or I/O error.
 
+## Install
+
+Download a binary for Linux, macOS or Windows from the
+[releases](https://github.com/lazy-ants/logslice/releases), or build it with Rust:
+
+```bash
+cargo install --locked --git https://github.com/lazy-ants/logslice
+```
+
 ## Build
 
 ```bash

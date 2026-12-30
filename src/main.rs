@@ -9,12 +9,14 @@ use logslice::slice;
 
 const USAGE: &str =
     "usage: logslice [--level LEVEL] [--since TS] [--until TS] [--contains TEXT] [FILE]...
+       logslice --help | --version
 
 Reads the files in the order given, and stdin for \"-\" or when there is no FILE.
 Exit code: 0 matches found, 1 no matches, 2 usage or I/O error.";
 
 enum Command {
     Help,
+    Version,
     Slice(Filter, Vec<OsString>),
 }
 
@@ -35,6 +37,7 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("--until") => filter.until = Some(bound("--until", value("--until")?)?),
             Some("--contains") => filter.contains = Some(value("--contains")?),
             Some("-h" | "--help") => return Ok(Command::Help),
+            Some("-V" | "--version") => return Ok(Command::Version),
             Some("--") => files.extend(it.by_ref()),
             Some(s) if s.starts_with('-') && s != "-" => return Err(format!("unknown option {s}")),
             // A file name does not have to be valid UTF-8.
@@ -54,14 +57,17 @@ fn bound(name: &str, value: String) -> Result<String, String> {
     }
 }
 
+fn print(text: &str) -> ExitCode {
+    // Not `println!`, which panics when the reader has gone.
+    let _ = writeln!(io::stdout(), "{text}");
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let (filter, mut files) = match parse_args(std::env::args_os().skip(1)) {
         Ok(Command::Slice(filter, files)) => (filter, files),
-        Ok(Command::Help) => {
-            // Not `println!`, which panics when the reader has gone.
-            let _ = writeln!(io::stdout(), "{USAGE}");
-            return ExitCode::SUCCESS;
-        }
+        Ok(Command::Help) => return print(USAGE),
+        Ok(Command::Version) => return print(concat!("logslice ", env!("CARGO_PKG_VERSION"))),
         Err(msg) => {
             eprintln!("error: {msg}");
             eprintln!("{USAGE}");
